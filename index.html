@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <meta name="description" content="動画から好きな間隔で画像を切り出し、まとめて保存できるローカル完結ツール。">
+  <title>Frame｜動画から画像を抽出</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='14' height='14' rx='3' fill='%2336745b'/%3E%3Crect x='18' width='14' height='14' rx='3' fill='%239abea8'/%3E%3Crect y='18' width='14' height='14' rx='3' fill='%23bcd5c5'/%3E%3Crect x='18' y='18' width='14' height='14' rx='3' fill='%2336745b'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="vendor/jszip.min.js" defer></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Frame ホーム"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>frame<span class="brand-dot">.</span></span></a>
+      <span class="privacy"><span class="privacy-dot"></span>動画はこの端末内で処理</span>
+    </header>
+
+    <section class="intro">
+      <p class="eyebrow">VIDEO FRAME EXTRACTOR</p>
+      <h1>動画の一瞬を、<span>画像に。</span></h1>
+      <p class="lead">動画を選んで範囲と間隔を設定。切り出した画像はまとめて保存できます。</p>
+    </section>
+
+    <section class="workspace" aria-label="動画画像抽出">
+      <div class="panel upload-panel" id="upload-panel">
+        <input id="video-file" type="file" accept="video/*,.mp4,.m4v,.mov,.qt,.webm,.mkv,.avi" hidden>
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="動画ファイルを選択、またはここにドロップ">
+          <div class="upload-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15.5v3A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg></div>
+          <h2>動画をここにドロップ</h2>
+          <p>または</p>
+          <button type="button" class="button button-primary" id="choose-file">ファイルを選択</button>
+          <p class="file-hint">MP4・MOV・WebM など ／ ファイルはアップロードされません</p>
+        </div>
+
+        <div class="video-area hidden" id="video-area">
+          <div class="video-frame"><video id="video" controls playsinline preload="metadata"></video></div>
+          <section class="timeline-wrap hidden" id="timeline-wrap" aria-label="動画の開始・終了範囲">
+            <div class="timeline-heading"><span>範囲を選択</span><div class="timeline-times" aria-live="polite"><span id="timeline-start-label">00:00.00</span><span aria-hidden="true">—</span><span id="timeline-end-label">00:00.00</span></div></div>
+            <div class="timeline-track" id="timeline-track">
+              <div class="timeline-thumbnails" id="timeline-thumbnails" aria-hidden="true"></div>
+              <div class="timeline-mask timeline-mask-left" id="timeline-mask-left"></div>
+              <div class="timeline-mask timeline-mask-right" id="timeline-mask-right"></div>
+              <div class="timeline-selection" id="timeline-selection"></div>
+              <div class="timeline-handle timeline-handle-start" id="start-handle" role="slider" tabindex="0" aria-label="開始時間" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="00:00.00"></div>
+              <div class="timeline-handle timeline-handle-end" id="end-handle" role="slider" tabindex="0" aria-label="終了時間" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="00:00.00"></div>
+            </div>
+            <p class="timeline-help">左右のハンドルをドラッグ、または選択して ← → キーで調整できます。</p>
+          </section>
+          <div class="video-meta"><div class="video-name" id="video-name"></div><div id="video-info" class="video-info"></div></div>
+          <button type="button" class="text-button" id="change-file">別の動画を選ぶ</button>
+        </div>
+      </div>
+
+      <div class="panel controls-panel">
+        <div class="section-heading"><div><span class="step">01</span><h2>切り出し設定</h2></div><span class="muted">範囲と間隔を指定</span></div>
+        <div class="range-grid">
+          <label class="field"><span>開始 <small>秒</small></span><div class="input-wrap"><input id="start-time" type="number" min="0" step="0.01" value="0" disabled><span>s</span></div></label>
+          <span class="range-dash" aria-hidden="true">—</span>
+          <label class="field"><span>終了 <small>秒</small></span><div class="input-wrap"><input id="end-time" type="number" min="0" step="0.01" value="0" disabled><span>s</span></div></label>
+        </div>
+        <div class="mode-row">
+          <label for="mode">抽出間隔</label>
+          <select id="mode" disabled><option value="seconds">秒ごと</option><option value="frames">フレームごと</option></select>
+        </div>
+        <label class="field interval-field"><span id="interval-label">何秒ごとに抽出</span><div class="input-wrap"><input id="interval" type="number" min="0.05" step="0.05" value="1" disabled><span id="interval-unit">秒</span></div></label>
+        <p class="mode-note" id="mode-note">選んだ時刻に最も近い表示フレームを保存します。</p>
+        <div class="inline-error hidden" id="validation-error" role="alert"></div>
+        <button class="button button-dark apply-button" id="apply" type="button" disabled><span>画像を抽出</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></button>
+        <div class="progress-wrap hidden" id="progress-wrap" aria-live="polite"><div class="progress-copy"><span id="progress-label">準備中…</span><span id="progress-value">0%</span></div><div class="progress-track"><div class="progress-bar" id="progress-bar"></div></div></div>
+      </div>
+    </section>
+
+    <section class="results hidden" id="results" aria-label="抽出した画像">
+      <div class="results-heading"><div><div class="section-heading results-title"><div><span class="step">02</span><h2>抽出した画像</h2></div></div><p class="muted" id="result-summary"></p></div><button type="button" class="button button-primary zip-button" id="download-zip"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v10m0 0 4-4m-4 4L6 8M3 13v4h14v-4"/></svg>すべて ZIP で保存</button></div>
+      <div class="result-error hidden" id="result-error" role="alert"></div>
+      <div class="image-grid" id="image-grid"></div>
+    </section>
+
+    <footer class="footer">
+      <div class="footer-note"><span class="lock-icon" aria-hidden="true">◆</span><span><strong>プライバシーを大切に。</strong>動画と画像はブラウザ内だけで処理され、外部に送信されません。</span></div>
+      <details class="licenses"><summary>利用ライブラリ・ライセンス</summary><div class="license-copy">
+        <p><strong>MP4Box.js 2.3.0</strong> — Copyright (c) 2012 Telecom ParisTech/TSI/MM/GPAC Cyril Concolato. BSD 3-Clause License. <a href="https://github.com/gpac/mp4box.js" target="_blank" rel="noreferrer">ソース</a></p>
+        <pre>Copyright (c) 2012. Telecom ParisTech/TSI/MM/GPAC Cyril Concolato
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of the copyright holder nor the
+      names of its contributors may be used to endorse or promote products
+      derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL &lt;COPYRIGHT HOLDER&gt; BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</pre>
+        <p><strong>JSZip 3.10.1</strong> — Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso. MIT License. <a href="https://github.com/Stuk/jszip" target="_blank" rel="noreferrer">ソース</a></p>
+        <pre>Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.</pre>
+      </div></details>
+    </footer>
+  </main>
+  <div class="toast hidden" id="toast" role="status"></div>
+</body>
+</html>
